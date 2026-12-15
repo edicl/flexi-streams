@@ -234,7 +234,7 @@ the form which is used to obtain the next octet."
   (let* ((body (with-unique-names (char-code)
                  `((let ((,char-code (progn ,@body)))
                      (when (and ,char-code
-                                (or (<= #xd8 (logand* #x00ff (ash* ,char-code -8)) #xdf)
+                                (or (<= #xd800 ,char-code #xdfff)
                                     (> ,char-code #x10ffff)))
                        (recover-from-encoding-error format "Illegal code point ~A \(#x~:*~X)." ,char-code))
                      ,char-code)))))
