@@ -529,6 +529,26 @@ the external format EXTERNAL-FORMAT."
   "Like READ-FLEXI-LINE but uses OCTETS-TO-STRING internally."
   (octets-to-string sequence :external-format external-format))
 
+(defun supplementary-code-point-tests (&key verbose)
+  "Tests code points above #xFFFF whose low 16 bits are in the range
+#xD800-#xDFFF.  They are not surrogates and must survive a round trip
+through every Unicode external format."
+  (with-test-suite ("Supplementary code points" :show-progress-p (not verbose))
+    (when verbose
+      (format t "~&Known UTF-8 octets for U+2D800"))
+    (check (equalp (string-to-octets (string (code-char #x2d800)) :external-format :utf-8)
+                   #(#xf0 #xad #xa0 #x80)))
+    (check (string= (string (code-char #x2d800))
+                    (read-flexi-line* #(#xf0 #xad #xa0 #x80) :utf-8)))
+    (loop for code in '(#x1d800 #x1dbff #x1dc00 #x1dfff #x2d800 #x2dfff #x10d800 #x10dfff)
+          for string = (string (code-char code))
+          do (loop for external-format in '(:utf-8 :utf-16le :utf-16be :utf-32le :utf-32be)
+                   for octets = (string-to-octets string :external-format external-format)
+                   do (when verbose
+                        (format t "~&U+~X with external format ~S" code external-format))
+                      (check (string= string (read-flexi-line* octets external-format)))
+                      (check (string= string (read-flexi-line octets external-format)))))))
+
 (defun error-handling-tests (&key verbose)
   "Tests several possible errors and how they are handled."
   (with-test-suite ("Testing error handling" :show-progress-p (not verbose))
@@ -558,7 +578,11 @@ the external format EXTERNAL-FORMAT."
         (format t "~&Illegal code points"))
       (want-encoding-error #(#x00 #x00 #x11 #x00) :utf-32le)
       (want-encoding-error #(#x00 #xd8) :utf-16le)
-      (want-encoding-error #(#xff #xdf) :utf-16le))
+      (want-encoding-error #(#xff #xdf) :utf-16le)
+      (want-encoding-error #(#xed #xa0 #x80) :utf-8)
+      (want-encoding-error #(#xed #xbf #xbf) :utf-8)
+      (want-encoding-error #(#x00 #xd8 #x00 #x00) :utf-32le)
+      (want-encoding-error #(#x00 #x00 #xdf #xff) :utf-32be))
     (macrolet ((want-encoding-error (input format)
                  `(with-expected-error (external-format-encoding-error)
                     (read-flexi-line* ,input ,format))))                 
@@ -757,6 +781,7 @@ above."
       (run-test-suite (compare-files :verbose verbose))
       (run-test-suite (string-tests :verbose verbose))
       (run-test-suite (sequence-tests :verbose verbose))
+      (run-test-suite (supplementary-code-point-tests :verbose verbose))
       (run-test-suite (error-handling-tests :verbose verbose))
       (run-test-suite (unread-char-tests :verbose verbose))
       (run-test-suite (column-tests :verbose verbose))
